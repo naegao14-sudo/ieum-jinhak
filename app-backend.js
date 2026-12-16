@@ -396,8 +396,9 @@ window.ieumReloadQna=function(){return loadQna()};
 window.ieumAskQuestion=async function(){
  if(!client)return;
  if(!session)return qStatus("로그인하면 질문을 남길 수 있습니다.","err");
- const category=$("qnaCategory")?$("qnaCategory").value:"기타";
+ const category=$("qnaCategory")?$("qnaCategory").value:"";
  const title=($("qnaTitle")?$("qnaTitle").value:"").trim(), body=($("qnaBody")?$("qnaBody").value:"").trim();
+ if(!category)return qStatus("질문 분류를 선택해 주세요.","err");
  if(title.length<2)return qStatus("질문 제목을 2자 이상 입력해 주세요.","err");
  if(!body)return qStatus("질문 내용을 입력해 주세요.","err");
  qStatus("질문을 올리는 중…");
