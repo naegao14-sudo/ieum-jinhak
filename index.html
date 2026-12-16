@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="이음진학 - 다음 선택을 잇다. 진로·진학 정보를 쉽고 편리하게 찾아보세요.">
+<title>이음진학 | 다음 선택을 잇다</title>
+<style>
+:root{--navy:#173b63;--blue:#2878c8;--sky:#eaf4ff;--ink:#1d2939;--muted:#667085;--line:#e4eaf1;--bg:#f7f9fc}
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg);line-height:1.6}
+header{background:white;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}.wrap{max-width:1080px;margin:auto;padding:0 18px}
+.top{height:68px;display:flex;align-items:center;justify-content:space-between}.brand{font-weight:900;font-size:22px;color:var(--navy);text-decoration:none}.brand span{color:var(--blue)}
+nav{display:flex;gap:8px;flex-wrap:wrap}nav button,.btn{border:0;border-radius:10px;padding:10px 14px;background:var(--sky);color:var(--navy);font-weight:700;cursor:pointer}
+nav button.active,.btn.primary{background:var(--blue);color:white}
+main{padding:26px 0 60px}.hero{background:linear-gradient(120deg,#173b63,#2878c8);color:white;border-radius:22px;padding:38px 28px;margin-bottom:22px}.hero h1{font-size:clamp(28px,5vw,42px);margin:0 0 8px}.hero p{margin:0 0 18px;color:#eaf4ff}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}.card{background:white;border:1px solid var(--line);border-radius:16px;padding:20px;box-shadow:0 4px 16px #173b6308}.card h2,.card h3{margin:0 0 8px;color:var(--navy)}.muted{color:var(--muted)}.section{display:none}.section.active{display:block}.field{display:grid;gap:6px;margin:12px 0}.field input,.field select,.field textarea{width:100%;padding:11px;border:1px solid #cfd8e3;border-radius:9px;font:inherit;background:white}.field textarea{min-height:100px}.result{background:var(--sky);padding:14px;border-radius:10px;margin-top:12px}.list{padding-left:20px}.pill{display:inline-block;background:#edf4fb;color:#24527d;border-radius:30px;padding:4px 10px;font-size:12px;font-weight:700}
+footer{border-top:1px solid var(--line);padding:25px 0;color:var(--muted);font-size:13px;background:white}
+button:focus,input:focus,textarea:focus,select:focus{outline:2px solid #8bbdf0;outline-offset:1px}
+@media(max-width:650px){.top{height:auto;align-items:flex-start;gap:10px;padding:12px 0;flex-direction:column}nav{width:100%}nav button{flex:1}.hero{padding:28px 20px}}
+</style>
+</head>
+<body>
+<header><div class="wrap top"><a class="brand" href="#" onclick="show('home')">이음<span>진학</span></a><nav>
+<button class="active" data-tab="home">홈</button><button data-tab="explore">학과 탐색</button><button data-tab="calculator">내신 연습</button><button data-tab="calendar">진학 달력</button><button data-tab="resources">자료실</button><button data-tab="account">회원</button>
+</nav></div></header>
+<main class="wrap">
+<section id="home" class="section active">
+<div class="hero"><span class="pill">IEUM JINHAK</span><h1>다음 선택을 잇다.</h1><p>나에게 맞는 진로와 진학 정보를 차근차근 찾아보세요.</p><button class="btn" onclick="show('explore')">학과 둘러보기 →</button></div>
+<div class="grid">
+<div class="card"><h3>🧭 학과 탐색</h3><p class="muted">관심 분야별 학과와 관련 과목을 살펴보세요.</p><button class="btn" onclick="show('explore')">탐색하기</button></div>
+<div class="card"><h3>📝 내신 연습 계산기</h3><p class="muted">점수를 입력해 평균을 계산하고 계획을 세워요.</p><button class="btn" onclick="show('calculator')">계산하기</button></div>
+<div class="card"><h3>📅 진학 달력</h3><p class="muted">중요한 일정을 기록하고 관리할 수 있어요.</p><button class="btn" onclick="show('calendar')">일정 관리</button></div>
+<div class="card"><h3>📚 학습 자료실</h3><p class="muted">진학 준비에 도움이 되는 기본 자료를 확인하세요.</p><button class="btn" onclick="show('resources')">자료 보기</button></div>
+</div>
+</section>
+<section id="explore" class="section"><div class="card"><h2>관심 분야별 학과 탐색</h2><p class="muted">아래 내용은 탐색을 돕기 위한 예시이며, 실제 교육과정·학교별 편성은 각 학교 자료로 확인하세요.</p><div class="grid" id="majors"></div></div></section>
+<section id="calculator" class="section"><div class="card"><h2>내신 평균 연습 계산기</h2><p class="muted">과목별 점수를 쉼표로 입력하세요. 공식 고입 산출식이 아닌 단순 평균 연습용입니다.</p><div class="field"><label for="scores">점수 (예: 90,85,92,88)</label><input id="scores" placeholder="90, 85, 92, 88"></div><button class="btn primary" onclick="calc()">평균 계산</button><div id="calcResult" class="result" hidden></div></div></section>
+<section id="calendar" class="section"><div class="card"><h2>나의 진학 달력</h2><div class="field"><label>일정 이름</label><input id="eventName" placeholder="예: 학교 설명회"></div><div class="field"><label>날짜</label><input id="eventDate" type="date"></div><button class="btn primary" onclick="addEvent()">일정 저장</button><div id="events" style="margin-top:18px"></div></div></section>
+<section id="resources" class="section"><div class="card"><h2>진학 준비 자료실</h2><div class="grid">
+<div><h3>고등학교 유형 알아보기</h3><p class="muted">일반고, 특성화고, 특목고, 자율고 등 학교 유형과 모집 요강을 확인해 보세요.</p></div>
+<div><h3>학교 정보 확인하기</h3><p class="muted">학교알리미와 각 시·도교육청의 최신 공지를 기준으로 확인하세요.</p></div>
+<div><h3>진로 탐색 기록</h3><p class="muted">관심 분야, 해 본 활동, 더 알아볼 질문을 기록해 보세요.</p></div>
+</div><p><a href="https://www.schoolinfo.go.kr/" target="_blank" rel="noopener">학교알리미 바로가기</a> · <a href="https://www.moe.go.kr/" target="_blank" rel="noopener">교육부 바로가기</a></p></div></section>
+<section id="account" class="section"><div class="card"><h2>회원 기능</h2><p class="muted">Supabase 연결 설정을 완료하면 이메일 회원가입과 로그인을 사용할 수 있습니다.</p><div class="field"><label>이메일</label><input id="email" type="email" placeholder="이메일 주소"></div><div class="field"><label>비밀번호</label><input id="password" type="password" placeholder="6자 이상"></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" onclick="account('signup')">회원가입</button><button class="btn" onclick="account('login')">로그인</button><button class="btn" onclick="account('logout')">로그아웃</button></div><p id="authStatus" class="result">현재는 브라우저 내 저장 기능을 사용할 수 있습니다. Supabase 설정은 README를 확인하세요.</p></div></section>
+</main>
+<footer><div class="wrap">© 2026 이음진학 · 다음 선택을 잇다. <span style="float:right"><a href="privacy.html">개인정보 안내</a></span><p>본 사이트의 계산 결과와 예시 정보는 참고용입니다. 정확한 전형·배정 정보는 해당 교육청 및 학교의 공식 공지를 확인하세요.</p></div></footer>
+<script src="supabase-config.js"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="app-backend.js"></script>
+<script>
+const data=[['인문·사회','경영학과','경제, 사회, 수학','사회 현상과 조직 운영에 관심이 있다면'],['과학·공학','컴퓨터공학과','수학, 과학, 정보','논리적 문제 해결과 기술에 관심이 있다면'],['보건·의료','간호학과','생명과학, 화학','생명과 건강, 돌봄에 관심이 있다면'],['예술·체육','시각디자인과','미술, 정보, 국어','시각적 표현과 창작에 관심이 있다면'],['교육','교육학과','국어, 사회, 영어','배움과 사람의 성장에 관심이 있다면'],['자연과학','생명과학과','생명과학, 화학, 수학','자연 현상을 관찰하고 탐구하는 데 관심이 있다면']];
+document.getElementById('majors').innerHTML=data.map(x=>`<div class="card"><span class="pill">${x[0]}</span><h3>${x[1]}</h3><p><b>관련 과목 예시</b>: ${x[2]}</p><p class="muted">${x[3]}</p></div>`).join('');
+function show(id){document.querySelectorAll('.section').forEach(s=>s.classList.toggle('active',s.id===id));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.tab===id));if(id==='calendar')renderEvents();window.scrollTo(0,0)}
+document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>show(b.dataset.tab)));
+function calc(){let a=document.getElementById('scores').value.split(',').map(x=>Number(x.trim()));let out=document.getElementById('calcResult');if(!a.length||a.some(x=>!Number.isFinite(x)||x<0||x>100)){out.hidden=false;out.textContent='0~100 사이의 숫자를 쉼표로 구분해 입력해 주세요.';return}out.hidden=false;out.textContent=`입력 과목 ${a.length}개 · 단순 평균 ${ (a.reduce((s,x)=>s+x,0)/a.length).toFixed(2)}점`}
+function getEvents(){try{return JSON.parse(localStorage.getItem('ieum_events')||'[]')}catch{return []}}
+function addEvent(){let n=document.getElementById('eventName').value.trim(),d=document.getElementById('eventDate').value;if(!n||!d){alert('일정 이름과 날짜를 입력해 주세요.');return}let a=getEvents();a.push({n,d});a.sort((x,y)=>x.d.localeCompare(y.d));localStorage.setItem('ieum_events',JSON.stringify(a));document.getElementById('eventName').value='';renderEvents()}
+function renderEvents(){let a=getEvents();document.getElementById('events').innerHTML=a.length?a.map((e,i)=>`<div class="result" style="display:flex;justify-content:space-between;gap:10px"><span><b>${e.d}</b> · ${escapeHtml(e.n)}</span><button class="btn" onclick="removeEvent(${i})">삭제</button></div>`).join(''):'<p class="muted">저장된 일정이 없습니다.</p>'}
+function removeEvent(i){let a=getEvents();a.splice(i,1);localStorage.setItem('ieum_events',JSON.stringify(a));renderEvents()}
+function escapeHtml(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+async function account(action){let status=document.getElementById('authStatus');if(!window.ieumAccount){status.textContent='Supabase 설정 전입니다. supabase-config.js에 프로젝트 URL과 Publishable key를 입력한 뒤 다시 시도하세요.';return}try{let r=await window.ieumAccount[action](document.getElementById('email').value,document.getElementById('password').value);status.textContent=r?.message||'요청을 처리했습니다.'}catch(e){status.textContent=e.message||'오류가 발생했습니다.'}}
+</script>
+</body></html>
