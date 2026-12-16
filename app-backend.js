@@ -20,6 +20,7 @@ function errMsg(e){
  if(/already registered|already exists|email exists/i.test(m))return "이미 가입된 Gmail 주소예요. 로그인 탭에서 아이디와 비밀번호로 로그인해 주세요.";
  if(/invalid.*email|unable to validate email/i.test(m))return "Gmail 주소를 확인해 주세요.";
  if(/signups? not allowed|signup is disabled/i.test(m))return "지금은 회원가입을 받지 않고 있어요.";
+ if(/error sending.*email|smtp|confirmation email/i.test(m))return "인증 메일을 보내지 못했어요. 잠시 후 다시 시도해 주세요. 계속 안 되면 운영자(naegao14@gmail.com)에게 알려주세요.";
  return "인증 메일 발송 실패: "+m;
 }
 function markMailSent(){try{localStorage.setItem("ieum_last_mail_at",String(Date.now()));}catch(e){}}
