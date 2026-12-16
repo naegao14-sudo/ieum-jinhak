@@ -10,6 +10,20 @@ function status(msg,kind){const el=$("authStatus");if(el){el.textContent=msg;el.
 function saveStatus(msg){const el=$("saveStatus");if(el)el.textContent=msg}
 function fmtTime(d){return d.toLocaleTimeString("ko-KR",{hour12:false})}
 
+function errMsg(e){
+ const code=(e&&e.code)||"", m=((e&&e.message)||"")+"";
+ if(code==="over_email_send_rate_limit"||/rate limit/i.test(m)){
+  let wait="잠시 후(최대 1시간 이내)";
+  try{const t=Number(localStorage.getItem("ieum_last_mail_at")||0);if(t){const left=Math.ceil((t+3600000-Date.now())/60000);if(left>0)wait="약 "+left+"분 뒤에";}}catch(err){}
+  return "인증 메일 발송 한도를 초과했어요. 무료 기본 메일 서버는 시간당 2통까지만 보낼 수 있어요. "+wait+" 다시 시도해 주세요.";
+ }
+ if(/already registered|already exists|email exists/i.test(m))return "이미 가입된 Gmail 주소예요. 로그인 탭에서 아이디와 비밀번호로 로그인해 주세요.";
+ if(/invalid.*email|unable to validate email/i.test(m))return "Gmail 주소를 확인해 주세요.";
+ if(/signups? not allowed|signup is disabled/i.test(m))return "지금은 회원가입을 받지 않고 있어요.";
+ return "인증 메일 발송 실패: "+m;
+}
+function markMailSent(){try{localStorage.setItem("ieum_last_mail_at",String(Date.now()));}catch(e){}}
+
 function init(){
  if(!configured()){status("지금은 로그인 기능을 사용할 수 없습니다.");return}
  client=window.supabase.createClient(window.IEUM_SUPABASE_URL,window.IEUM_SUPABASE_ANON_KEY,{auth:{flowType:"pkce",persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
@@ -87,11 +101,12 @@ window.signup=async function(){
  let {data:ok,error:ce}=await client.rpc("ieum_username_available",{p_username:username});
  if(ce||ok!==true)return status("아이디를 다시 확인해 주세요.","err");
  const {data,error}=await client.auth.signUp({email,password,options:{data:{username},emailRedirectTo:location.origin+location.pathname}});
- if(error)return status("인증 메일 발송 실패: "+error.message,"err");
+ if(error)return status(errMsg(error),"err");
  if(data.session){session=data.session;showSession();return}
  if(data.user&&Array.isArray(data.user.identities)&&data.user.identities.length===0){
   return status("이미 가입된 Gmail 주소입니다. 로그인하거나 다른 Gmail을 사용해 주세요.","err");
  }
+ markMailSent();
  status(email+"로 인증 메일을 보냈습니다. Gmail의 인증 링크를 클릭한 뒤 이 사이트로 돌아오세요.","ok");
  const rb=$("resendBtn");if(rb)rb.hidden=false;
 };
@@ -101,7 +116,8 @@ window.resend=async function(){
  const email=$("signupEmail").value.trim().toLowerCase();
  if(!/^[^@\s]+@gmail\.com$/i.test(email))return status("Gmail 주소를 먼저 입력해 주세요.","err");
  const {error}=await client.auth.resend({type:"signup",email});
- if(error)return status("재전송 실패: "+error.message,"err");
+ if(error)return status(errMsg(error),"err");
+ markMailSent();
  status(email+"로 인증 메일을 다시 보냈습니다. Gmail의 인증 링크를 클릭해 주세요.","ok");
 };
 
