@@ -1,7 +1,9 @@
 /* 이음진학 Supabase 로그인 · Gmail 인증 링크 가입 · 자동 저장 */
 (function(){
 "use strict";
-let client=null, session=null, usernameChecked=false, linkError="", pendingAuthReturn=false, welcomeMsg="";
+let client=null, session=null, usernameChecked=false, linkError="", pendingAuthReturn=false, welcomeMsg="", verifyMsg="";
+let verifyPollTimer=null, verifyPollStart=0, verifyUsername="";
+const VERIFY_POLL_MS=2500, VERIFY_POLL_MAX_MS=10*60*1000, VERIFY_PENDING_KEY="ieum_verify_pending";
 let qnaQuestions=[], qnaAnswers=[], qnaLoaded=false;
 const KEEP_KEY="ieum_keep_login";
 const remember={on:(function(){try{return localStorage.getItem(KEEP_KEY)!=="0"}catch(e){return true}})()};
@@ -46,15 +48,16 @@ function markMailSent(){try{localStorage.setItem("ieum_last_mail_at",String(Date
 
 function init(){
  if(!configured()){status("지금은 로그인 기능을 사용할 수 없습니다.");return}
- client=window.supabase.createClient(window.IEUM_SUPABASE_URL,window.IEUM_SUPABASE_ANON_KEY,{auth:{flowType:"pkce",persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:authStore}});
+ client=window.supabase.createClient(window.IEUM_SUPABASE_URL,window.IEUM_SUPABASE_ANON_KEY,{auth:{flowType:"implicit",persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:authStore}});
  const keepBox=$("loginKeep");if(keepBox)keepBox.checked=remember.on;
- const url=window.location, hasCode=/[?&]code=/.test(url.search);
- let hasVerifier=false;
- try{for(let i=0;i<localStorage.length;i++){if((localStorage.key(i)||"").indexOf("code-verifier")>=0)hasVerifier=true;}for(let i=0;i<sessionStorage.length;i++){if((sessionStorage.key(i)||"").indexOf("code-verifier")>=0)hasVerifier=true;}}catch(e){}
- const authLinkReturn=hasCode&&hasVerifier;
- pendingAuthReturn=authLinkReturn;
- if(hasCode&&!hasVerifier){
-  linkError="이 인증 링크는 가입을 요청한 기기(브라우저)에서만 열 수 있어요. 같은 기기에서 다시 인증해 주세요.";
+ const url=window.location, hash=url.hash||"";
+ const hashParams=new URLSearchParams(hash.replace(/^#/,""));
+ const hasHashToken=hashParams.has("access_token")||/[#&]access_token=/.test(hash);
+ const hashError=hashParams.get("error_description")||hashParams.get("error_code")||hashParams.get("error")||"";
+ pendingAuthReturn=hasHashToken;
+ if(hashError){
+  let msg=hashError;try{msg=decodeURIComponent(hashError.replace(/\+/g," "))}catch(e){}
+  linkError="인증 링크가 만료되었거나 이미 사용되었습니다. 다시 시도해 주세요. ("+msg+")";
   status(linkError,"err");
   goAccountTab();
   try{history.replaceState(null,"",url.pathname);}catch(e){}
@@ -67,16 +70,20 @@ function init(){
    pullCloud();
   }else{
    showSession();
-   if(authLinkReturn){
+   if(pendingAuthReturn){
+    pendingAuthReturn=false;
     linkError="인증 링크가 만료되었거나 이미 사용되었습니다. 다시 시도해 주세요.";
     status(linkError,"err");
     goAccountTab();
+    try{history.replaceState(null,"",url.pathname);}catch(e){}
+   }else{
+    resumeVerifyPending();
    }
   }
  });
  client.auth.onAuthStateChange((event,s)=>{
   const prev=session; session=s;
-  if(event==="SIGNED_OUT"){welcomeMsg="";pendingAuthReturn=false;qStatus("");showSession();showAuthPane("login");}
+  if(event==="SIGNED_OUT"){welcomeMsg="";verifyMsg="";pendingAuthReturn=false;qStatus("");showSession();showAuthPane("login");}
   else if(event==="SIGNED_IN"&&(!prev||prev.user.id!==(s&&s.user.id))){showSession();hideResend();if(pendingAuthReturn&&s)completeAuthReturn(s);pullCloud();}
   else {showSession();if(pendingAuthReturn&&s)completeAuthReturn(s);}
  });
@@ -106,24 +113,102 @@ function init(){
 }
 
 function hideResend(){const b=$("resendBtn");if(b)b.hidden=true;}
+function hideVerifyButtons(){const rb=$("resendBtn");if(rb)rb.hidden=true;const cb=$("checkVerifiedBtn");if(cb)cb.hidden=true;}
 
 function goAccountTab(){try{if(typeof window.go==="function")window.go("account");}catch(e){}}
 
+/* 인증 링크가 열린 창(새 창·Gmail 인앱 브라우저 포함): #access_token=... 복귀 */
 function completeAuthReturn(s){
  pendingAuthReturn=false;
- const name=(s.user.user_metadata&&s.user.user_metadata.username)||s.user.email;
- welcomeMsg="회원가입이 완료되었습니다! ("+name+"님 로그인됨)";
+ welcomeMsg="이메일 인증이 완료되었습니다! 바로 이용하시거나 원래 창에서 로그인해 주세요.";
+ verifyMsg="";
+ if(verifyPollTimer){clearInterval(verifyPollTimer);verifyPollTimer=null;}
+ clearPendingVerify();
  try{history.replaceState(null,"",window.location.pathname);}catch(e){}
  goAccountTab();
+ showAuthPane("login");
  showSession();
 }
+
+/* ── 원래 회원가입 창에서 인증 완료 자동 감지 (2.5초 폴링, 최대 10분) ── */
+function clearPendingVerify(){try{localStorage.removeItem(VERIFY_PENDING_KEY)}catch(e){}}
+function loadPendingVerify(){try{const p=JSON.parse(localStorage.getItem(VERIFY_PENDING_KEY)||"null");if(p&&p.u&&p.t)return p}catch(e){}return null}
+function savePendingVerify(username){try{localStorage.setItem(VERIFY_PENDING_KEY,JSON.stringify({u:username,t:Date.now()}))}catch(e){}}
+function stopVerifyPolling(){if(verifyPollTimer){clearInterval(verifyPollTimer);verifyPollTimer=null;}}
+
+async function isEmailVerified(username){
+ if(!client||!username)return false;
+ try{
+  const {data,error}=await client.rpc("ieum_email_for_username",{p_username:username});
+  return !error&&!!data;
+ }catch(e){return false}
+}
+
+function finishVerified(username){
+ stopVerifyPolling();
+ clearPendingVerify();
+ verifyMsg="이메일 인증이 완료되었습니다! 로그인하시면 바로 사용하실 수 있습니다.";
+ linkError="";
+ welcomeMsg="";
+ hideVerifyButtons();
+ showAuthPane("login");
+ const lu=$("loginUser");if(lu)lu.value=username;
+ status(verifyMsg,"ok");
+ const lp=$("loginPass");if(lp)lp.focus();
+}
+
+async function pollVerifyTick(){
+ if(!verifyUsername)return;
+ if(session){stopVerifyPolling();return}
+ if(Date.now()-verifyPollStart>VERIFY_POLL_MAX_MS){
+  stopVerifyPolling();
+  status("인증 확인 시간이 초과되었습니다. Gmail에서 인증 링크를 누른 뒤 '인증 완료 확인' 버튼을 눌러 주세요.","err");
+  return;
+ }
+ if(await isEmailVerified(verifyUsername))finishVerified(verifyUsername);
+}
+
+function startVerifyPolling(username,startedAt){
+ stopVerifyPolling();
+ verifyUsername=username;
+ verifyPollStart=startedAt||Date.now();
+ const cb=$("checkVerifiedBtn");if(cb)cb.hidden=false;
+ if(Date.now()-verifyPollStart>VERIFY_POLL_MAX_MS)return;
+ verifyPollTimer=setInterval(pollVerifyTick,VERIFY_POLL_MS);
+}
+
+function resumeVerifyPending(){
+ const p=loadPendingVerify();if(!p)return;
+ if(Date.now()-p.t>24*3600*1000){clearPendingVerify();return}
+ verifyUsername=p.u;
+ const su=$("signupUser");if(su&&!su.value)su.value=p.u;
+ const cb=$("checkVerifiedBtn");if(cb)cb.hidden=false;
+ startVerifyPolling(p.u,p.t);
+}
+
+window.checkVerified=async function(){
+ if(!configured())return;
+ const username=(verifyUsername||($("signupUser")?$("signupUser").value.trim().toLowerCase():""));
+ if(!username)return status("아이디를 먼저 입력해 주세요.","err");
+ status("인증 완료 여부를 확인하는 중…");
+ if(await isEmailVerified(username)){
+  finishVerified(username);
+  return;
+ }
+ status("아직 이메일 인증이 완료되지 않았습니다. Gmail 받은편지함에서 인증 링크를 누른 뒤 다시 시도해 주세요.","err");
+ verifyUsername=username;
+ const p=loadPendingVerify();
+ if(!p||p.u!==username){savePendingVerify(username);verifyPollStart=Date.now();}
+ else verifyPollStart=p.t;
+ if(!verifyPollTimer&&Date.now()-verifyPollStart<=VERIFY_POLL_MAX_MS)verifyPollTimer=setInterval(pollVerifyTick,VERIFY_POLL_MS);
+};
 
 window.showAuthPane=function(name){
  const login=name!=="signup";
  const lp=$("loginPane"),sp=$("signupPane"),sl=$("subLogin"),ss=$("subSignup");
  if(lp)lp.hidden=!login; if(sp)sp.hidden=login;
  if(sl)sl.classList.toggle("active",login); if(ss)ss.classList.toggle("active",!login);
- if(!session)status(linkError||(login?"아이디와 비밀번호로 로그인하세요.":"가입 후 Gmail로 받은 인증 링크를 클릭해 주세요."),linkError?"err":"");
+ if(!session)status(linkError||verifyMsg||(login?"아이디와 비밀번호로 로그인하세요.":"가입 후 Gmail로 받은 인증 링크를 클릭해 주세요."),linkError?"err":(verifyMsg?"ok":""));
 };
 
 function showSession(){
@@ -131,7 +216,7 @@ function showSession(){
  if(!session){
   if(panes)panes.hidden=false;
   if(acc)acc.hidden=true;
-  status(linkError||"아이디와 비밀번호로 로그인하세요.",linkError?"err":"");
+  status(linkError||verifyMsg||"아이디와 비밀번호로 로그인하세요.",linkError?"err":(verifyMsg?"ok":""));
   try{renderQna()}catch(e){}
   return;
  }
@@ -158,7 +243,7 @@ window.checkUsername=async function(){
 
 window.signup=async function(){
  if(!configured())return;
- linkError="";
+ linkError="";verifyMsg="";stopVerifyPolling();
  const username=$("signupUser").value.trim().toLowerCase(), email=$("signupEmail").value.trim().toLowerCase(), password=$("signupPass").value;
  if(!/^[a-z0-9_]{4,20}$/.test(username))return status("아이디를 확인해 주세요. (영문 소문자·숫자·밑줄 4~20자)","err");
  if(!usernameChecked)return status("아이디 중복 확인을 먼저 해 주세요.","err");
@@ -179,8 +264,10 @@ window.signup=async function(){
   return status("이미 가입된 Gmail 주소입니다. 로그인하거나 다른 Gmail을 사용해 주세요.","err");
  }
  markMailSent();
- status(email+"로 인증 메일을 보냈습니다. Gmail의 인증 링크를 클릭한 뒤 이 사이트로 돌아오세요.","ok");
+ status(email+"로 인증 메일을 보냈습니다. Gmail에서 인증 링크를 누르면 이 창에서 자동으로 확인됩니다.","ok");
  const rb=$("resendBtn");if(rb)rb.hidden=false;
+ savePendingVerify(username);
+ startVerifyPolling(username);
 };
 
 window.resend=async function(){
@@ -191,7 +278,9 @@ window.resend=async function(){
  const {error}=await client.auth.resend({type:"signup",email});
  if(error)return status(errMsg(error),"err");
  markMailSent();
- status(email+"로 인증 메일을 다시 보냈습니다. Gmail의 인증 링크를 클릭해 주세요.","ok");
+ status(email+"로 인증 메일을 다시 보냈습니다. Gmail에서 인증 링크를 누르면 이 창에서 자동으로 확인됩니다.","ok");
+ const username=(verifyUsername||($("signupUser")?$("signupUser").value.trim().toLowerCase():""));
+ if(username){savePendingVerify(username);startVerifyPolling(username);}
 };
 
 window.login=async function(){
@@ -206,6 +295,8 @@ window.login=async function(){
  if(error)return status("아이디 또는 비밀번호가 올바르지 않습니다.","err");
  session=data.session;
  $("loginPass").value="";
+ welcomeMsg="";verifyMsg="";linkError="";
+ stopVerifyPolling();clearPendingVerify();
  qStatus("");
  showSession();
  await pullCloud();
@@ -217,7 +308,7 @@ window.logout=async function(){
  const {error}=await client.auth.signOut();
  if(error)return status("로그아웃 실패: "+error.message,"err");
  session=null;
- welcomeMsg="";pendingAuthReturn=false;qStatus("");
+ welcomeMsg="";verifyMsg="";pendingAuthReturn=false;stopVerifyPolling();qStatus("");
  showSession();
  showAuthPane("login");
 };
