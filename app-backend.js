@@ -1,7 +1,7 @@
 /* 이음진학 Supabase 로그인 · Gmail 인증 링크 가입 · 자동 저장 */
 (function(){
 "use strict";
-let client=null, session=null, usernameChecked=false;
+let client=null, session=null, usernameChecked=false, linkError="";
 let saveTimer=null, saveInFlight=null, saveQueued=false, pulling=false;
 const $=id=>document.getElementById(id);
 const configured=()=>!!(window.supabase&&window.IEUM_SUPABASE_URL&&window.IEUM_SUPABASE_ANON_KEY);
@@ -31,10 +31,11 @@ function init(){
  let hasVerifier=false;
  try{for(let i=0;i<localStorage.length;i++){if((localStorage.key(i)||"").indexOf("code-verifier")>=0)hasVerifier=true;}}catch(e){}
  if(hasCode&&!hasVerifier){
-  status("이 인증 링크는 가입을 요청한 기기(브라우저)에서만 열 수 있어요. 같은 기기에서 다시 인증해 주세요.","err");
+  linkError="이 인증 링크는 가입을 요청한 기기(브라우저)에서만 열 수 있어요. 같은 기기에서 다시 인증해 주세요.";
+  status(linkError,"err");
   try{history.replaceState(null,"",url.pathname);}catch(e){}
  }
- client.auth.getSession().then(({data})=>{session=data.session;showSession();if(session)pullCloud();else if(hasCode&&hasVerifier)status("인증 링크가 만료되었거나 이미 사용되었습니다. 다시 시도해 주세요.","err");});
+ client.auth.getSession().then(({data})=>{session=data.session;showSession();if(session){linkError="";pullCloud();}else if(hasCode&&hasVerifier){linkError="인증 링크가 만료되었거나 이미 사용되었습니다. 다시 시도해 주세요.";status(linkError,"err");}});
  client.auth.onAuthStateChange((event,s)=>{
   const prev=session; session=s;
   if(event==="SIGNED_OUT"){showSession();showAuthPane("login");}
@@ -59,7 +60,7 @@ window.showAuthPane=function(name){
  const lp=$("loginPane"),sp=$("signupPane"),sl=$("subLogin"),ss=$("subSignup");
  if(lp)lp.hidden=!login; if(sp)sp.hidden=login;
  if(sl)sl.classList.toggle("active",login); if(ss)ss.classList.toggle("active",!login);
- if(!session)status(login?"아이디와 비밀번호로 로그인하세요.":"가입 후 Gmail로 받은 인증 링크를 클릭해 주세요.");
+ if(!session)status(linkError||(login?"아이디와 비밀번호로 로그인하세요.":"가입 후 Gmail로 받은 인증 링크를 클릭해 주세요."),linkError?"err":"");
 };
 
 function showSession(){
@@ -67,7 +68,7 @@ function showSession(){
  if(!session){
   if(panes)panes.hidden=false;
   if(acc)acc.hidden=true;
-  status("아이디와 비밀번호로 로그인하세요.");
+  status(linkError||"아이디와 비밀번호로 로그인하세요.",linkError?"err":"");
   return;
  }
  const name=(session.user.user_metadata&&session.user.user_metadata.username)||session.user.email;
@@ -92,6 +93,7 @@ window.checkUsername=async function(){
 
 window.signup=async function(){
  if(!configured())return;
+ linkError="";
  const username=$("signupUser").value.trim().toLowerCase(), email=$("signupEmail").value.trim().toLowerCase(), password=$("signupPass").value;
  if(!/^[a-z0-9_]{4,20}$/.test(username))return status("아이디를 확인해 주세요. (영문 소문자·숫자·밑줄 4~20자)","err");
  if(!usernameChecked)return status("아이디 중복 확인을 먼저 해 주세요.","err");
@@ -113,6 +115,7 @@ window.signup=async function(){
 
 window.resend=async function(){
  if(!configured())return;
+ linkError="";
  const email=$("signupEmail").value.trim().toLowerCase();
  if(!/^[^@\s]+@gmail\.com$/i.test(email))return status("Gmail 주소를 먼저 입력해 주세요.","err");
  const {error}=await client.auth.resend({type:"signup",email});
@@ -123,6 +126,7 @@ window.resend=async function(){
 
 window.login=async function(){
  if(!configured())return;
+ linkError="";
  const username=$("loginUser").value.trim().toLowerCase(), password=$("loginPass").value;
  if(!username||!password)return status("아이디와 비밀번호를 입력해 주세요.","err");
  status("로그인 중…");
