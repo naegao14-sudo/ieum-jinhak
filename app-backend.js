@@ -2,6 +2,24 @@
 (function(){
 "use strict";
 let client=null, session=null, usernameChecked=false, linkError="";
+const KEEP_KEY="ieum_keep_login";
+const remember={on:(function(){try{return localStorage.getItem(KEEP_KEY)!=="0"}catch(e){return true}})()};
+const authKey=function(){try{return "sb-"+(new URL(window.IEUM_SUPABASE_URL).hostname.split(".")[0])+"-auth-token"}catch(e){return "sb-auth-token"}};
+const authStore={
+ getItem(k){try{return (remember.on?localStorage:sessionStorage).getItem(k)}catch(e){return null}},
+ setItem(k,v){try{(remember.on?localStorage:sessionStorage).setItem(k,v)}catch(e){}},
+ removeItem(k){try{(remember.on?localStorage:sessionStorage).removeItem(k)}catch(e){}}
+};
+window.ieumSetRemember=function(on){
+ remember.on=!!on;
+ try{localStorage.setItem(KEEP_KEY,remember.on?"1":"0")}catch(e){}
+ try{
+  const key=authKey(), from=remember.on?sessionStorage:localStorage, to=remember.on?localStorage:sessionStorage;
+  const v=from.getItem(key);
+  if(v){to.setItem(key,v);from.removeItem(key);}
+ }catch(e){}
+ if(client)client.auth.getSession().then(function(r){session=(r&&r.data&&r.data.session)||null;showSession();if(session)pullCloud();});
+};
 let saveTimer=null, saveInFlight=null, saveQueued=false, pulling=false;
 const $=id=>document.getElementById(id);
 const configured=()=>!!(window.supabase&&window.IEUM_SUPABASE_URL&&window.IEUM_SUPABASE_ANON_KEY);
@@ -27,10 +45,11 @@ function markMailSent(){try{localStorage.setItem("ieum_last_mail_at",String(Date
 
 function init(){
  if(!configured()){status("지금은 로그인 기능을 사용할 수 없습니다.");return}
- client=window.supabase.createClient(window.IEUM_SUPABASE_URL,window.IEUM_SUPABASE_ANON_KEY,{auth:{flowType:"pkce",persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+ client=window.supabase.createClient(window.IEUM_SUPABASE_URL,window.IEUM_SUPABASE_ANON_KEY,{auth:{flowType:"pkce",persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:authStore}});
+ const keepBox=$("loginKeep");if(keepBox)keepBox.checked=remember.on;
  const url=window.location, hasCode=/[?&]code=/.test(url.search);
  let hasVerifier=false;
- try{for(let i=0;i<localStorage.length;i++){if((localStorage.key(i)||"").indexOf("code-verifier")>=0)hasVerifier=true;}}catch(e){}
+ try{for(let i=0;i<localStorage.length;i++){if((localStorage.key(i)||"").indexOf("code-verifier")>=0)hasVerifier=true;}for(let i=0;i<sessionStorage.length;i++){if((sessionStorage.key(i)||"").indexOf("code-verifier")>=0)hasVerifier=true;}}catch(e){}
  if(hasCode&&!hasVerifier){
   linkError="이 인증 링크는 가입을 요청한 기기(브라우저)에서만 열 수 있어요. 같은 기기에서 다시 인증해 주세요.";
   status(linkError,"err");
@@ -50,6 +69,17 @@ function init(){
  enter("loginUser",()=>login());
  enter("signupEmail",()=>signup());
  enter("signupPass",()=>signup());
+ enter("signupPass2",()=>signup());
+ const p1=$("signupPass"),p2=$("signupPass2"),pm=$("passMatch");
+ const checkMatch=function(){
+  if(!pm)return true;
+  const a=p1?p1.value:"",b=p2?p2.value:"";
+  if(!b){pm.textContent="";pm.className="field-msg";return false}
+  if(a!==b){pm.textContent="비밀번호가 일치하지 않습니다.";pm.className="field-msg err";return false}
+  pm.textContent="비밀번호가 일치합니다.";pm.className="field-msg ok";return true;
+ };
+ if(p1)p1.addEventListener("input",checkMatch);
+ if(p2)p2.addEventListener("input",checkMatch);
  const su=$("signupUser");
  if(su)su.addEventListener("input",()=>{usernameChecked=false;const m=$("usernameCheck");if(m){m.textContent="";m.className="field-msg";}});
 }
@@ -100,6 +130,11 @@ window.signup=async function(){
  if(!usernameChecked)return status("아이디 중복 확인을 먼저 해 주세요.","err");
  if(!/^[^@\s]+@gmail\.com$/i.test(email))return status("Gmail 주소를 입력해 주세요.","err");
  if(password.length<8)return status("비밀번호는 8자 이상이어야 합니다.","err");
+ const password2=$("signupPass2")?$("signupPass2").value:"";
+ if(password!==password2){
+  const pm=$("passMatch");if(pm){pm.textContent="비밀번호가 일치하지 않습니다.";pm.className="field-msg err"}
+  return status("비밀번호가 일치하지 않습니다. 비밀번호 확인 칸을 다시 입력해 주세요.","err");
+ }
  status("인증 메일을 보내는 중…");
  let {data:ok,error:ce}=await client.rpc("ieum_username_available",{p_username:username});
  if(ce||ok!==true)return status("아이디를 다시 확인해 주세요.","err");
