@@ -1,7 +1,7 @@
 /* 이음진학 Supabase 로그인 · Gmail 인증 링크 가입 · 자동 저장 */
 (function(){
 "use strict";
-let client=null, session=null, usernameChecked=false, linkError="";
+let client=null, session=null, usernameChecked=false, linkError="", pendingAuthReturn=false, welcomeMsg="";
 const KEEP_KEY="ieum_keep_login";
 const remember={on:(function(){try{return localStorage.getItem(KEEP_KEY)!=="0"}catch(e){return true}})()};
 const authKey=function(){try{return "sb-"+(new URL(window.IEUM_SUPABASE_URL).hostname.split(".")[0])+"-auth-token"}catch(e){return "sb-auth-token"}};
@@ -50,17 +50,34 @@ function init(){
  const url=window.location, hasCode=/[?&]code=/.test(url.search);
  let hasVerifier=false;
  try{for(let i=0;i<localStorage.length;i++){if((localStorage.key(i)||"").indexOf("code-verifier")>=0)hasVerifier=true;}for(let i=0;i<sessionStorage.length;i++){if((sessionStorage.key(i)||"").indexOf("code-verifier")>=0)hasVerifier=true;}}catch(e){}
+ const authLinkReturn=hasCode&&hasVerifier;
+ pendingAuthReturn=authLinkReturn;
  if(hasCode&&!hasVerifier){
   linkError="이 인증 링크는 가입을 요청한 기기(브라우저)에서만 열 수 있어요. 같은 기기에서 다시 인증해 주세요.";
   status(linkError,"err");
+  goAccountTab();
   try{history.replaceState(null,"",url.pathname);}catch(e){}
  }
- client.auth.getSession().then(({data})=>{session=data.session;showSession();if(session){linkError="";pullCloud();}else if(hasCode&&hasVerifier){linkError="인증 링크가 만료되었거나 이미 사용되었습니다. 다시 시도해 주세요.";status(linkError,"err");}});
+ client.auth.getSession().then(({data})=>{
+  session=data.session;
+  if(session){
+   linkError="";
+   if(pendingAuthReturn)completeAuthReturn(session);else showSession();
+   pullCloud();
+  }else{
+   showSession();
+   if(authLinkReturn){
+    linkError="인증 링크가 만료되었거나 이미 사용되었습니다. 다시 시도해 주세요.";
+    status(linkError,"err");
+    goAccountTab();
+   }
+  }
+ });
  client.auth.onAuthStateChange((event,s)=>{
   const prev=session; session=s;
-  if(event==="SIGNED_OUT"){showSession();showAuthPane("login");}
-  else if(event==="SIGNED_IN"&&(!prev||prev.user.id!==(s&&s.user.id))){showSession();hideResend();pullCloud();}
-  else {showSession();}
+  if(event==="SIGNED_OUT"){welcomeMsg="";pendingAuthReturn=false;showSession();showAuthPane("login");}
+  else if(event==="SIGNED_IN"&&(!prev||prev.user.id!==(s&&s.user.id))){showSession();hideResend();if(pendingAuthReturn&&s)completeAuthReturn(s);pullCloud();}
+  else {showSession();if(pendingAuthReturn&&s)completeAuthReturn(s);}
  });
  document.addEventListener("input",()=>window.ieumScheduleSave&&window.ieumScheduleSave());
  document.addEventListener("change",()=>window.ieumScheduleSave&&window.ieumScheduleSave());
@@ -86,6 +103,17 @@ function init(){
 
 function hideResend(){const b=$("resendBtn");if(b)b.hidden=true;}
 
+function goAccountTab(){try{if(typeof window.go==="function")window.go("account");}catch(e){}}
+
+function completeAuthReturn(s){
+ pendingAuthReturn=false;
+ const name=(s.user.user_metadata&&s.user.user_metadata.username)||s.user.email;
+ welcomeMsg="회원가입이 완료되었습니다! ("+name+"님 로그인됨)";
+ try{history.replaceState(null,"",window.location.pathname);}catch(e){}
+ goAccountTab();
+ showSession();
+}
+
 window.showAuthPane=function(name){
  const login=name!=="signup";
  const lp=$("loginPane"),sp=$("signupPane"),sl=$("subLogin"),ss=$("subSignup");
@@ -106,7 +134,7 @@ function showSession(){
  if(panes)panes.hidden=true;
  if(acc)acc.hidden=false;
  const nm=$("accountName"); if(nm)nm.textContent=name+"님 로그인됨";
- status(name+"님 로그인되었습니다.","ok");
+ status(welcomeMsg||name+"님 로그인되었습니다.","ok");
  saveStatus(saveInFlight?"저장 중…":"자동 저장 켜짐");
 }
 
@@ -182,6 +210,7 @@ window.logout=async function(){
  const {error}=await client.auth.signOut();
  if(error)return status("로그아웃 실패: "+error.message,"err");
  session=null;
+ welcomeMsg="";pendingAuthReturn=false;
  showSession();
  showAuthPane("login");
 };
