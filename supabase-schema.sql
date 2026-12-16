@@ -51,3 +51,11 @@ drop policy if exists "student data insert self" on public.student_data;
 create policy "student data insert self" on public.student_data for insert to authenticated with check (auth.uid()=user_id);
 drop policy if exists "student data update self" on public.student_data;
 create policy "student data update self" on public.student_data for update to authenticated using (auth.uid()=user_id) with check (auth.uid()=user_id);
+
+-- API 역할 권한 (RLS와 함께 필요)
+grant select, update on table public.profiles to authenticated;
+grant select, insert, update on table public.student_data to authenticated;
+grant all on table public.profiles to service_role;
+grant all on table public.student_data to service_role;
+revoke all on table public.profiles from anon;
+revoke all on table public.student_data from anon;

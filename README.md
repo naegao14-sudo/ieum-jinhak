@@ -18,7 +18,7 @@
 6. 배포 주소는 `https://naegao14-sudo.github.io/ieum-jinhak/`입니다.
 
 ## Supabase 회원 기능 설정
-1. Supabase 프로젝트 SQL Editor에서 `supabase-schema.sql` 전체를 실행합니다.
+1. Supabase 프로젝트 SQL Editor에서 `supabase-schema.sql` 전체를 실행합니다. (표 생성·RLS 정책·함수·API 역할 grant까지 포함)
 2. `supabase-config.js`의 URL은 `https://wfibemdgfeefpcozifqs.supabase.co`로 설정되어 있습니다. `IEUM_SUPABASE_ANON_KEY`에 프로젝트의 공개용 anon 또는 publishable key를 입력합니다.
 3. `service_role` 또는 secret key는 절대 브라우저 파일에 넣지 마세요.
 4. Supabase Authentication의 Email provider에서 이메일 인증을 켜고, URL Configuration의 Site URL 및 Redirect URLs에 `https://naegao14-sudo.github.io/ieum-jinhak/`를 등록합니다.
