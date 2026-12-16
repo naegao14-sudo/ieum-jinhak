@@ -2,6 +2,7 @@
 (function(){
 "use strict";
 let client=null, session=null, usernameChecked=false, linkError="", pendingAuthReturn=false, welcomeMsg="";
+let qnaQuestions=[], qnaAnswers=[], qnaLoaded=false;
 const KEEP_KEY="ieum_keep_login";
 const remember={on:(function(){try{return localStorage.getItem(KEEP_KEY)!=="0"}catch(e){return true}})()};
 const authKey=function(){try{return "sb-"+(new URL(window.IEUM_SUPABASE_URL).hostname.split(".")[0])+"-auth-token"}catch(e){return "sb-auth-token"}};
@@ -99,6 +100,9 @@ function init(){
  if(p2)p2.addEventListener("input",checkMatch);
  const su=$("signupUser");
  if(su)su.addEventListener("input",()=>{usernameChecked=false;const m=$("usernameCheck");if(m){m.textContent="";m.className="field-msg";}});
+ const qnav=document.querySelector('nav button[data-tab="questions"]');
+ if(qnav)qnav.addEventListener("click",()=>{loadQna();});
+ loadQna();
 }
 
 function hideResend(){const b=$("resendBtn");if(b)b.hidden=true;}
@@ -128,6 +132,7 @@ function showSession(){
   if(panes)panes.hidden=false;
   if(acc)acc.hidden=true;
   status(linkError||"아이디와 비밀번호로 로그인하세요.",linkError?"err":"");
+  try{renderQna()}catch(e){}
   return;
  }
  const name=(session.user.user_metadata&&session.user.user_metadata.username)||session.user.email;
@@ -136,6 +141,7 @@ function showSession(){
  const nm=$("accountName"); if(nm)nm.textContent=name+"님 로그인됨";
  status(welcomeMsg||name+"님 로그인되었습니다.","ok");
  saveStatus(saveInFlight?"저장 중…":"자동 저장 켜짐");
+ try{renderQna()}catch(e){}
 }
 
 window.checkUsername=async function(){
@@ -249,6 +255,96 @@ async function pullCloud(){
   saveStatus("저장된 내용을 불러왔습니다 · 자동 저장됨");
  }finally{pulling=false}
 }
+
+/* ── 질문·답변 게시판 ── */
+function qesc(s){return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function qDate(iso){try{const d=new Date(iso);const p=n=>String(n).padStart(2,"0");return d.getFullYear()+"."+p(d.getMonth()+1)+"."+p(d.getDate())+" "+p(d.getHours())+":"+p(d.getMinutes())}catch(e){return ""}}
+function qStatus(msg,kind){const el=$("qnaStatus");if(!el)return;if(!msg){el.hidden=true;el.textContent="";el.className="auth-status";return}el.hidden=false;el.textContent=msg;el.className="auth-status"+(kind?" "+kind:"")}
+function myName(){return (session&&((session.user.user_metadata&&session.user.user_metadata.username)||session.user.email))||""}
+
+function renderQna(){
+ const list=$("qnaList"); if(!list) return;
+ const logged=!!session;
+ const notice=$("qnaLoginNotice"), formWrap=$("qnaFormWrap");
+ if(notice)notice.hidden=logged;
+ if(formWrap)formWrap.hidden=!logged;
+ if(!qnaLoaded){list.innerHTML="<p class=\"muted\">질문을 불러오는 중…</p>";return}
+ if(!qnaQuestions.length){list.innerHTML="<p class=\"muted\">아직 질문이 없습니다. 첫 질문을 남겨 보세요.</p>";return}
+ const byQ={};
+ qnaAnswers.forEach(a=>{(byQ[a.question_id]=byQ[a.question_id]||[]).push(a)});
+ list.innerHTML=qnaQuestions.map(q=>{
+  const ans=(byQ[q.id]||[]);
+  const mine=logged&&session.user.id===q.user_id;
+  const ansHtml=ans.length?ans.map(a=>{
+   const amine=logged&&session.user.id===a.user_id;
+   return "<div class=\"a-item\"><div class=\"q-meta\">답변 · "+qesc(a.username)+" · "+qDate(a.created_at)+(amine?" <button class=\"linkbtn danger\" onclick=\"ieumDeleteAnswer("+a.id+")\">삭제</button>":"")+"</div><div class=\"q-body\">"+qesc(a.body)+"</div></div>";
+  }).join(""):"<div class=\"q-meta\">아직 답변이 없습니다.</div>";
+  const answerForm=logged?"<div class=\"q-answer-form\"><textarea id=\"qnaAns"+q.id+"\" maxlength=\"2000\" placeholder=\"답변을 입력하세요\"></textarea><button onclick=\"ieumAnswerQuestion("+q.id+")\">답변 달기</button></div>":"";
+  return "<div class=\"q-item\"><div class=\"q-head\"><span class=\"pill\">"+qesc(q.category)+"</span><span class=\"q-title\">"+qesc(q.title)+"</span></div>"+
+   "<div class=\"q-meta\">"+qesc(q.username)+" · "+qDate(q.created_at)+(mine?" <button class=\"linkbtn danger\" onclick=\"ieumDeleteQuestion("+q.id+")\">삭제</button>":"")+"</div>"+
+   "<div class=\"q-body\">"+qesc(q.body)+"</div>"+
+   "<div class=\"q-answers\">"+ansHtml+answerForm+"</div></div>";
+ }).join("");
+}
+
+async function loadQna(){
+ if(!client)return;
+ try{
+  const [qr,ar]=await Promise.all([
+   client.from("questions").select("*").order("created_at",{ascending:false}),
+   client.from("answers").select("*").order("created_at",{ascending:true})
+  ]);
+  if(qr.error||ar.error){qnaLoaded=true;renderQna();qStatus("질문을 불러오지 못했습니다: "+((qr.error||ar.error).message||""),"err");return}
+  qnaQuestions=qr.data||[]; qnaAnswers=ar.data||[]; qnaLoaded=true; renderQna();
+ }catch(e){qnaLoaded=true;renderQna();qStatus("질문을 불러오지 못했습니다.","err");}
+}
+
+window.ieumReloadQna=function(){return loadQna()};
+
+window.ieumAskQuestion=async function(){
+ if(!client)return;
+ if(!session)return qStatus("로그인하면 질문을 남길 수 있습니다.","err");
+ const category=$("qnaCategory")?$("qnaCategory").value:"기타";
+ const title=($("qnaTitle")?$("qnaTitle").value:"").trim(), body=($("qnaBody")?$("qnaBody").value:"").trim();
+ if(title.length<2)return qStatus("질문 제목을 2자 이상 입력해 주세요.","err");
+ if(!body)return qStatus("질문 내용을 입력해 주세요.","err");
+ qStatus("질문을 올리는 중…");
+ const {error}=await client.from("questions").insert({user_id:session.user.id,username:myName(),category:category,title:title,body:body});
+ if(error)return qStatus("질문 등록 실패: "+error.message,"err");
+ $("qnaTitle").value=""; $("qnaBody").value="";
+ qStatus("질문이 등록되었습니다.","ok");
+ await loadQna();
+};
+
+window.ieumAnswerQuestion=async function(qid){
+ if(!client)return;
+ if(!session)return qStatus("로그인하면 답변을 남길 수 있습니다.","err");
+ const t=$("qnaAns"+qid), body=t?t.value.trim():"";
+ if(!body)return qStatus("답변 내용을 입력해 주세요.","err");
+ qStatus("답변을 올리는 중…");
+ const {error}=await client.from("answers").insert({question_id:qid,user_id:session.user.id,username:myName(),body:body});
+ if(error)return qStatus("답변 등록 실패: "+error.message,"err");
+ qStatus("답변이 등록되었습니다.","ok");
+ await loadQna();
+};
+
+window.ieumDeleteQuestion=async function(qid){
+ if(!client||!session)return;
+ if(!window.confirm("이 질문과 달린 답변을 모두 삭제할까요?"))return;
+ const {error}=await client.from("questions").delete().eq("id",qid);
+ if(error)return qStatus("삭제 실패: "+error.message,"err");
+ qStatus("질문이 삭제되었습니다.","ok");
+ await loadQna();
+};
+
+window.ieumDeleteAnswer=async function(aid){
+ if(!client||!session)return;
+ if(!window.confirm("이 답변을 삭제할까요?"))return;
+ const {error}=await client.from("answers").delete().eq("id",aid);
+ if(error)return qStatus("삭제 실패: "+error.message,"err");
+ qStatus("답변이 삭제되었습니다.","ok");
+ await loadQna();
+};
 
 window.addEventListener("DOMContentLoaded",init);
 })();
