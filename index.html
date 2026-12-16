@@ -118,7 +118,7 @@ footer p{margin:6px 0 0}footer a{color:#4b5563}
 <button id="resendBtn" class="linkbtn" hidden onclick="resend()">인증 메일 다시 받기</button></div></div>
 <div id="authAccount" hidden><div class="account-box"><div><b id="accountName"></b><div id="saveStatus" class="save-status"></div></div><button onclick="logout()">로그아웃</button></div></div></div></section>
 </main><footer><div class="wrap">© 2026 이음진학 · <a href="privacy.html">개인정보 안내</a><p>모든 계산은 참고용이며, 실제 전형은 해당 교육청 공식 산출 기준과 학교생활기록부를 확인하세요.</p></div></footer>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-config.js"></script><script src="calc.js"></script><script src="app-backend.js"></script><script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-config.js?v=4"></script><script src="calc.js?v=4"></script><script src="app-backend.js?v=4"></script><script>
 const $=id=>document.getElementById(id);let lastResult=null,lastInput=null,lastReport=null;
 function go(id){document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.id===id));document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x.dataset.tab===id));window.scrollTo(0,0)}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.tab));
