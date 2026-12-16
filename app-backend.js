@@ -76,7 +76,7 @@ function init(){
  });
  client.auth.onAuthStateChange((event,s)=>{
   const prev=session; session=s;
-  if(event==="SIGNED_OUT"){welcomeMsg="";pendingAuthReturn=false;showSession();showAuthPane("login");}
+  if(event==="SIGNED_OUT"){welcomeMsg="";pendingAuthReturn=false;qStatus("");showSession();showAuthPane("login");}
   else if(event==="SIGNED_IN"&&(!prev||prev.user.id!==(s&&s.user.id))){showSession();hideResend();if(pendingAuthReturn&&s)completeAuthReturn(s);pullCloud();}
   else {showSession();if(pendingAuthReturn&&s)completeAuthReturn(s);}
  });
@@ -206,6 +206,7 @@ window.login=async function(){
  if(error)return status("아이디 또는 비밀번호가 올바르지 않습니다.","err");
  session=data.session;
  $("loginPass").value="";
+ qStatus("");
  showSession();
  await pullCloud();
 };
@@ -216,7 +217,7 @@ window.logout=async function(){
  const {error}=await client.auth.signOut();
  if(error)return status("로그아웃 실패: "+error.message,"err");
  session=null;
- welcomeMsg="";pendingAuthReturn=false;
+ welcomeMsg="";pendingAuthReturn=false;qStatus("");
  showSession();
  showAuthPane("login");
 };
