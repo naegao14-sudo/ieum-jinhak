@@ -12,8 +12,15 @@ function fmtTime(d){return d.toLocaleTimeString("ko-KR",{hour12:false})}
 
 function init(){
  if(!configured()){status("지금은 로그인 기능을 사용할 수 없습니다.");return}
- client=window.supabase.createClient(window.IEUM_SUPABASE_URL,window.IEUM_SUPABASE_ANON_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
- client.auth.getSession().then(({data})=>{session=data.session;showSession();if(session)pullCloud();});
+ client=window.supabase.createClient(window.IEUM_SUPABASE_URL,window.IEUM_SUPABASE_ANON_KEY,{auth:{flowType:"pkce",persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+ const url=window.location, hasCode=/[?&]code=/.test(url.search);
+ let hasVerifier=false;
+ try{for(let i=0;i<localStorage.length;i++){if((localStorage.key(i)||"").indexOf("code-verifier")>=0)hasVerifier=true;}}catch(e){}
+ if(hasCode&&!hasVerifier){
+  status("이 인증 링크는 가입을 요청한 기기(브라우저)에서만 열 수 있어요. 같은 기기에서 다시 인증해 주세요.","err");
+  try{history.replaceState(null,"",url.pathname);}catch(e){}
+ }
+ client.auth.getSession().then(({data})=>{session=data.session;showSession();if(session)pullCloud();else if(hasCode&&hasVerifier)status("인증 링크가 만료되었거나 이미 사용되었습니다. 다시 시도해 주세요.","err");});
  client.auth.onAuthStateChange((event,s)=>{
   const prev=session; session=s;
   if(event==="SIGNED_OUT"){showSession();showAuthPane("login");}
